@@ -6,6 +6,8 @@
     <AssemblyName>Bilem.Agent.Core</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Накладная поставщика в Excel (#109): .xls и .xlsx — ExcelDataReader (MIT) -->
+    <PackageReference Include="ExcelDataReader" Version="3.7.0" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
     <!-- PDF счёта: PDFsharp + MigraDoc (MIT), шрифт PT Sans (OFL) встроен ресурсом -->
     <PackageReference Include="PDFsharp-MigraDoc" Version="6.2.4" />

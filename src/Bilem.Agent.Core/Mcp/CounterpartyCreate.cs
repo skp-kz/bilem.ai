@@ -61,7 +61,7 @@ namespace Bilem.Agent.Core.Mcp
         private static JObject Option(JObject r) => new JObject
             { ["id"] = r["Ref_Key"], ["name"] = r["Description"], ["bin"] = NullIfEmpty((string)r["ИдентификационныйКодЛичности"]) };
 
-        private static JObject ByBin(ODataClient od, string bin) => bin == null ? null : od.Rows(Set, new Dictionary<string, string>
+        internal static JObject ByBin(ODataClient od, string bin) => bin == null ? null : od.Rows(Set, new Dictionary<string, string>
         {
             ["$select"] = CounterpartySearch.Select,
             ["$filter"] = $"ИдентификационныйКодЛичности eq {ODataClient.Lit(bin)} and IsFolder eq false and DeletionMark eq false",

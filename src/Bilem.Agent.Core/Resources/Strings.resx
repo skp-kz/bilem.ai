@@ -1238,4 +1238,49 @@ Bilem Agent нужен {1}. Перерегистрация может повли
   <data name="CpCreateFailed" xml:space="preserve"><value>1С не создала контрагента (HTTP {0}): {1}</value></data>
   <data name="CpAuditTitle" xml:space="preserve"><value>Контрагент «{0}», база «{1}»</value></data>
   <data name="CpCreatedHint" xml:space="preserve"><value>Контрагент заведён в 1С. Для счёта — draft_invoice с buyer_id = {0}.</value></data>
+  <data name="ToolDraftBsTitle" xml:space="preserve"><value>«Купил-продал»: план по накладной поставщика</value></data>
+  <data name="ToolDraftBsDesc" xml:space="preserve"><value>Человек прислал накладную поставщика в Excel (форма З-2, .xlsx или .xls), где справа от строк дописана цена продажи за единицу, а строкой выше над ценой — БИН покупателя. Инструмент разбирает файл по подписям полей, сверяет суммы и ищет в 1С поставщика и покупателя по БИН и товары по паре «номенклатурный номер + наименование». НИЧЕГО не пишет в 1С (written=false). Ответ: document (номер, дата), supplier, buyer, lines (закупка и продажа по строкам, item — найденный товар или null), new_items — товары, которых нет в базе, totals, warnings. Покажи человеку одну сводку: поставщик, покупатель, число строк, суммы прихода и продажи, список новых товаров, все warnings — дословно по смыслу, не пропуская. Не построчно, если строк больше 10. Создание документов этим инструментом не делается; документы Bilem создаёт без проведения, проводит бухгалтер.</value></data>
+  <data name="ToolDraftBsParamFile" xml:space="preserve"><value>Содержимое Excel-файла в base64 (можно с префиксом data:…;base64,), файл до 2,5 МБ.</value></data>
+  <data name="ToolDraftBsParamFileName" xml:space="preserve"><value>Имя файла, как его прислал человек (например «накладная 157.xlsx») — для расширения и ответа.</value></data>
+  <data name="BsBadFile" xml:space="preserve"><value>Не получилось прочитать Excel-файл: {0}. Попросите человека прислать файл .xlsx или .xls ещё раз.</value></data>
+  <data name="BsNotZ2" xml:space="preserve"><value>Файл не похож на накладную на отпуск запасов (форма З-2): {0}.</value></data>
+  <data name="BsHintNotZ2" xml:space="preserve"><value>Пока принимаю только накладную З-2 из 1С поставщика: с графами «Наименование», «Номенклатурный номер», «Единица измерения», «Количество», «Цена за единицу», «Сумма с НДС», «Сумма НДС». Скажите это человеку.</value></data>
+  <data name="BsNoTable" xml:space="preserve"><value>не нашла таблицу с графами «Наименование» и «Количество»</value></data>
+  <data name="BsMissingColumns" xml:space="preserve"><value>в таблице нет граф {0}</value></data>
+  <data name="BsNoLines" xml:space="preserve"><value>в таблице нет ни одной строки товара с количеством</value></data>
+  <data name="BsTooManyLines" xml:space="preserve"><value>В накладной {0} строк, а за раз я разбираю не больше {1}. Попросите разделить файл.</value></data>
+  <data name="BsNeedFile" xml:space="preserve"><value>Нет файла: передайте содержимое Excel в аргументе file (base64).</value></data>
+  <data name="BsNotExcel" xml:space="preserve"><value>«{0}» — не Excel. Нужен файл .xlsx или .xls.</value></data>
+  <data name="BsBadBase64" xml:space="preserve"><value>Аргумент file — не base64. Передайте содержимое файла в base64.</value></data>
+  <data name="BsFileTooBig" xml:space="preserve"><value>Файл {0} КБ — больше {1} КБ. Попросите человека прислать накладную поменьше или разделить её.</value></data>
+  <data name="BsNoSupplier" xml:space="preserve"><value>В накладной не нашла поставщика (поле «Организация (индивидуальный предприниматель)»).</value></data>
+  <data name="BsNoSupplierBin" xml:space="preserve"><value>В накладной не нашла БИН поставщика (поле «ИИН/БИН»).</value></data>
+  <data name="BsBadSupplierBin" xml:space="preserve"><value>БИН поставщика «{0}» — не 12 цифр, искать по нему не буду.</value></data>
+  <data name="BsNoNumber" xml:space="preserve"><value>В накладной не нашла номер документа — входящий номер поступления будет пустым.</value></data>
+  <data name="BsNoDate" xml:space="preserve"><value>В накладной не нашла дату составления.</value></data>
+  <data name="BsNoBuyerBin" xml:space="preserve"><value>Покупатель не указан: строкой выше над ценой продажи должен стоять его БИН. Спросите человека, кому продаём.</value></data>
+  <data name="BsBuyerWord" xml:space="preserve"><value>Над ценой продажи написано «{0}», а не БИН. Покупателя ищу только по БИН — спросите его у человека.</value></data>
+  <data name="BsJunkName" xml:space="preserve"><value>Строка {0}: название «{1}» похоже на ошибку в файле.</value></data>
+  <data name="BsNoPurchase" xml:space="preserve"><value>Строка {0}: нет цены или суммы закупки.</value></data>
+  <data name="BsBadQty" xml:space="preserve"><value>Строка {0}: количество {1} — не больше нуля.</value></data>
+  <data name="BsLineMismatch" xml:space="preserve"><value>Строка {0}: {1} × {2} = {3}, а в графе «Сумма с НДС» {4}.</value></data>
+  <data name="BsVatMismatch" xml:space="preserve"><value>Строка {0}: НДС в накладной {1}, а по ставке 16% выходит {2}.</value></data>
+  <data name="BsNoSalePrice" xml:space="preserve"><value>Строка {0}: нет цены продажи — эту позицию продать не смогу, спросите цену.</value></data>
+  <data name="BsSaleMismatch" xml:space="preserve"><value>Строка {0}, продажа: {1} × {2} = {3}, а в сумме продажи {4}.</value></data>
+  <data name="BsSaleBelow" xml:space="preserve"><value>Строка {0}: цена продажи {1} ниже цены закупки {2}.</value></data>
+  <data name="BsNoTotal" xml:space="preserve"><value>Не нашла строку «Итого» — общую сумму сверить не с чем.</value></data>
+  <data name="BsTotalMismatch" xml:space="preserve"><value>Сумма строк {0}, а в «Итого» накладной {1}.</value></data>
+  <data name="BsTotalVatMismatch" xml:space="preserve"><value>НДС по строкам {0}, а в «Итого» накладной {1}.</value></data>
+  <data name="BsTotalQtyMismatch" xml:space="preserve"><value>Количество по строкам {0}, а в «Итого» накладной {1}.</value></data>
+  <data name="BsSaleTotalMismatch" xml:space="preserve"><value>Сумма продажи по строкам {0}, а в итоге справа {1}.</value></data>
+  <data name="BsSaleComputed" xml:space="preserve"><value>Сумму продажи в файле я не увидела (формула без значения), посчитала как количество × цена продажи.</value></data>
+  <data name="BsWhichOrg" xml:space="preserve"><value>Получатель в накладной — «{0}»; не поняла, какая это организация базы ({1}). Спросите человека.</value></data>
+  <data name="BsOtherRecipient" xml:space="preserve"><value>Получатель в накладной — «{0}», а организация базы — «{1}». Проверьте, та ли база.</value></data>
+  <data name="BsSupplierByName" xml:space="preserve"><value>Поставщика нашла не по БИН, а по названию: «{0}». Проверьте, что это он.</value></data>
+  <data name="BsSupplierNew" xml:space="preserve"><value>Поставщика в базе нет — его нужно будет завести (draft_counterparty).</value></data>
+  <data name="BsBuyerNotFound" xml:space="preserve"><value>Покупателя с БИН {0} в базе нет. Сама не заведу — спросите человека.</value></data>
+  <data name="BsUnitUnknown" xml:space="preserve"><value>Строка {0}: единицу «{1}» не нашла в классификаторе базы.</value></data>
+  <data name="BsUnitDiffers" xml:space="preserve"><value>Строка {0}: в накладной единица «{1}», а у товара в базе — «{2}».</value></data>
+  <data name="BsSameNameOtherCode" xml:space="preserve"><value>Строка {0}: «{1}» с номером {2} в базе нет, но есть с таким же названием (артикул «{3}», код {4}). По правилу номенклатурный номер другой — это новый товар.</value></data>
+  <data name="BsPlanNote" xml:space="preserve"><value>Это только план: в 1С ничего не записано. Покажите человеку сводку и предупреждения. Создать документы по этому плану пока нельзя — запись (новые товары, поступление и реализация без проведения) появится следующим шагом. Bilem документы не проводит: проводит бухгалтер.</value></data>
 </root>

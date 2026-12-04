@@ -377,6 +377,17 @@ namespace Bilem.Agent.Core.Mcp
                     }, "draft_id"),
                     Handler = a => CounterpartyCreate.Create(bases(), a),
                 },
+                new McpTool
+                {
+                    Name = BuySell.DraftTool, Title = Txt.S("ToolDraftBsTitle"), Description = Txt.S("ToolDraftBsDesc"),
+                    InputSchema = Schema(new JObject
+                    {
+                        ["file"] = new JObject { ["type"] = "string", ["description"] = Txt.S("ToolDraftBsParamFile") },
+                        ["file_name"] = new JObject { ["type"] = "string", ["description"] = Txt.S("ToolDraftBsParamFileName") },
+                        ["base"] = baseProp,
+                    }, "file"),
+                    Handler = a => BuySell.MakeDraft(bases(), a),
+                },
             };
         }
 
