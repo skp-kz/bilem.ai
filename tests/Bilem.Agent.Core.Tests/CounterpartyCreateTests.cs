@@ -7,6 +7,8 @@ using Xunit;
 namespace Bilem.Agent.Core.Tests
 {
     /// <summary>#100: новый контрагент по черновику — БИН, вид, «такой же уже есть», одноразовый черновик, роль по умолчанию.</summary>
+    // Общее хранилище черновиков (InvoiceCreate.ClearDrafts): классы с черновиками — последовательно
+    [Collection("drafts")]
     public class CounterpartyCreateTests
     {
         [Theory]

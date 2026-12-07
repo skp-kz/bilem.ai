@@ -62,6 +62,22 @@ namespace Bilem.Agent.Core
         public Dictionary<string, string> Why { get; } = new Dictionary<string, string>();
         /// <summary>Объекты, для которых в конфигурации нет подходящей роли.</summary>
         public List<string> NoRole { get; } = new List<string>();
+        /// <summary>Зависимости записи, на которые роли нет: запись документа может упасть в ПриЗаписи (для журнала).</summary>
+        public List<string> DepMissing { get; } = new List<string>();
+    }
+
+    /// <summary>
+    /// Что ещё нужно bilem, чтобы запись документа прошла (#109, 7.12): обработчики записи без проведения читают объекты вне документа
+    /// без привилегированного режима. Object — объект, на который нужно чтение (роль подбираем, Role — предпочтительная);
+    /// без Object — роль Role целиком, если в конфигурации есть. Constant — только когда константа включена.
+    /// </summary>
+    public sealed class WriteDependency
+    {
+        public string Object { get; set; }
+        public string Role { get; set; }
+        public string Constant { get; set; }
+        /// <summary>Имя для журнала.</summary>
+        public string Title { get; set; }
     }
 
     public static class Access
@@ -90,6 +106,43 @@ namespace Bilem.Agent.Core
         {
             "Документ.СчетНаОплатуПокупателю", "Документ.АктСверкиВзаиморасчетов", "Документ.Доверенность", "Справочник.Контрагенты",
         };
+
+        /// <summary>
+        /// Зависимости записи (БП КЗ, разбор ПриЗаписи и подписок, тред #2378). Поступление и реализация в ПриЗаписи
+        /// (УчетНДСИАкциза.СинхронизироватьДанныеДокументаИСчетаФактуры) читают РС «Счета-фактуры, прекратившие действие» —
+        /// без него 1С отвечает «Ошибка при выполнении обработчика - 'ПриЗаписи'» (tehsnablogistic, 7.12). Реализация при
+        /// включённых ЭАВР ещё читает ЭАВР и пишет «Требуется оформление ЭАВР» (подписка ОбработкаЗаписиОснованийЭАВР).
+        /// Выдаются вместе с галочкой «Запись» и по «Обновить права Bilem».
+        /// </summary>
+        public static readonly IReadOnlyDictionary<string, WriteDependency[]> WriteDependencies = new Dictionary<string, WriteDependency[]>
+        {
+            ["Документ.ПоступлениеТоваровУслуг"] = new[] { InvoicesStopped },
+            ["Документ.РеализацияТоваровУслуг"] = new[] { InvoicesStopped, Eavr },
+        };
+
+        private static WriteDependency InvoicesStopped => new WriteDependency
+        {
+            Object = "РегистрСведений.СчетаФактурыПрекратившиеДействие", Role = "ЧтениеСчетовФактурПолученных",
+            Title = "Счета-фактуры, прекратившие действие",
+        };
+
+        private static WriteDependency Eavr => new WriteDependency
+        {
+            Role = "ЧтениеЭлектронныхАВР", Constant = "Константа.ИспользоватьЭлектронныеАВР", Title = "Электронные АВР",
+        };
+
+        /// <summary>Версия карты WriteDependencies: поменяли карту — увеличить, базы с такой записью получат «Обновить права Bilem».</summary>
+        public const int WriteDepsVersion = 1;
+
+        /// <summary>В 1С включена запись документа с зависимостями, а роли выдавались по старой карте (база настроена до beta.23).</summary>
+        public static bool NeedsWriteDeps(BaseConfig b) =>
+            b.WriteDepsVersion < WriteDepsVersion && (b.WriteInOneC ?? new List<string>()).Any(WriteDependencies.ContainsKey);
+
+        /// <summary>Что спросить у 1С (rightsMap) ради зависимостей записи: объекты и константы.</summary>
+        public static List<string> DependencyObjects(IEnumerable<string> write) =>
+            (write ?? Enumerable.Empty<string>())
+                .SelectMany(w => WriteDependencies.TryGetValue(w, out var d) ? d : new WriteDependency[0])
+                .SelectMany(d => new[] { d.Object, d.Constant }).Where(x => x != null).Distinct().ToList();
 
         /// <summary>
         /// Чтение по умолчанию сверх состава профиля (Слава, 14.11, #104): объекты, которые нужны новым инструментам, — включены и при
@@ -268,8 +321,35 @@ namespace Bilem.Agent.Core
                 // Планы, которые читают только полные права (АвтономнаяРабота, МиграцияПриложений), счёту не мешали — их пропускаем
                 foreach (var xp in ((JArray)objs[fn]?["exchangePlans"] ?? new JArray()).Select(x => (string)x))
                     Ensure(xp, "read", "Чтение", soft: true);
+                if (WriteDependencies.TryGetValue(fn, out var deps))
+                    foreach (var d in deps) EnsureDependency(d);
             }
             return plan;
+
+            // Зависимость записи: роль не нашлась — запись не запрещаем, только журнал (DepMissing)
+            void EnsureDependency(WriteDependency d)
+            {
+                var all = new HashSet<string>(((JArray)rights["roles"] ?? new JArray()).Select(x => (string)x));
+                if (d.Constant != null && !((bool?)objs[d.Constant]?["value"] ?? false)) return;
+                string pick;
+                if (d.Object != null)
+                {
+                    if (objs[d.Object] == null) return; // объекта нет в конфигурации — и зависимости нет
+                    var have = ((JArray)objs[d.Object]["read"] ?? new JArray()).Select(x => (string)x).ToList();
+                    if (have.Any(plan.Roles.Contains)) return;
+                    pick = have.Contains(d.Role) ? d.Role
+                        : have.Where(r => !Forbidden(r) && r.StartsWith("Чтение", StringComparison.Ordinal)).OrderBy(Breadth).ThenBy(r => r.Length).FirstOrDefault();
+                }
+                else
+                {
+                    if (plan.Roles.Contains(d.Role)) return;
+                    pick = all.Contains(d.Role) ? d.Role : null;
+                }
+                if (pick == null) { if (!plan.DepMissing.Contains(d.Title)) plan.DepMissing.Add(d.Title); return; }
+                plan.Roles.Add(pick);
+                plan.Extra.Add(pick);
+                plan.Why[d.Title] = pick;
+            }
         }
     }
 }

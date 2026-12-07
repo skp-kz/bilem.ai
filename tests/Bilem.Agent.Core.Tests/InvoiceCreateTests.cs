@@ -11,6 +11,8 @@ using Xunit;
 namespace Bilem.Agent.Core.Tests
 {
     /// <summary>#99: счёт на оплату по черновику — суммы, НДС, одноразовый черновик, только POST счёта.</summary>
+    // Общее хранилище черновиков (InvoiceCreate.ClearDrafts): классы с черновиками — последовательно
+    [Collection("drafts")]
     public class InvoiceCreateTests
     {
         [Theory]

@@ -1061,10 +1061,12 @@ namespace Bilem.Agent
             _accessTree.Load(Access.CatalogOf(b), b.ReadEffective, b.Write);
             var missing = Access.MissingDefaultWrite(b);
             var missingRead = Access.MissingDefaultRead(b);
-            _accessRights.Visible = missing.Count + missingRead.Count > 0;
+            var deps = Access.NeedsWriteDeps(b);
+            _accessRights.Visible = missing.Count + missingRead.Count > 0 || deps;
             var tip = new List<string>();
             if (missing.Count > 0) tip.Add(Txt.F("UiRightsUpdateWrite", string.Join(", ", missing.Select(Access.CatalogOf(b).TitleOf))));
             if (missingRead.Count > 0) tip.Add(Txt.F("UiRightsUpdateRead", string.Join(", ", missingRead.Select(Access.CatalogOf(b).TitleOf))));
+            if (deps) tip.Add(Txt.S("UiRightsUpdateDeps"));
             if (tip.Count > 0) _tips.SetToolTip(_accessRights, Txt.F("UiRightsUpdateTip", string.Join(" ", tip)));
             UpdateAccessSummary();
         }
@@ -1080,7 +1082,7 @@ namespace Bilem.Agent
             if (b == null) return;
             var missing = Access.MissingDefaultWrite(b);
             var missingRead = Access.MissingDefaultRead(b);
-            if (missing.Count + missingRead.Count == 0) return;
+            if (missing.Count + missingRead.Count == 0 && !Access.NeedsWriteDeps(b)) return;
             _accessTree.Load(Access.CatalogOf(b), b.ReadEffective.Concat(missing).Concat(missingRead).Distinct(), (b.Write ?? new List<string>()).Concat(missing).Distinct());
             _skipWriteWarn = true;
             try { ApplyAccess(); } finally { _skipWriteWarn = false; }
@@ -1141,7 +1143,7 @@ namespace Bilem.Agent
                     c.ReadOn.Count, c.ReadOff.Count, c.WriteOn.Count, c.WriteOff.Count,
                     string.Join(", ", c.ReadOn.Concat(c.ReadOff).Concat(c.WriteOn).Concat(c.WriteOff).Distinct().Select(cat.TitleOf))));
             }
-            if (Access.NeedsOneC(b, read, write) || (_skipWriteWarn && Access.MissingDefaultRead(b).Count > 0))
+            if (Access.NeedsOneC(b, read, write) || (_skipWriteWarn && (Access.MissingDefaultRead(b).Count > 0 || Access.NeedsWriteDeps(b))))
             {
                 string user, pwd;
                 using (var f = new CredForm(Txt.F("UiAccessCredTitle", b.Slug), Txt.S("UiAccessCredHint")))

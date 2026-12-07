@@ -147,6 +147,52 @@ namespace Bilem.Agent.Core.Tests
             Assert.DoesNotContain("ДобавлениеИзменениеПлановОбмена", p.Roles);
         }
 
+        /// <summary>
+        /// #109, tehsnablogistic 7.12: ПриЗаписи поступления и реализации читает РС «Счета-фактуры, прекратившие действие» —
+        /// к роли записи добавляется ЧтениеСчетовФактурПолученных; роль ЭАВР — только при включённой константе.
+        /// </summary>
+        [Fact]
+        public void PlanRoles_WriteDependencies_InvoicesStoppedAndEavr()
+        {
+            string Rights(bool eavr) => @"{
+              objects: {
+                'Документ.ПоступлениеТоваровУслуг': { read: [], write: ['ДобавлениеИзменениеПоступлениеТоваровУслуг'], exchangePlans: [] },
+                'Документ.РеализацияТоваровУслуг': { read: [], write: ['ДобавлениеИзменениеРеализацииТоваровУслуг'], exchangePlans: [] },
+                'РегистрСведений.СчетаФактурыПрекратившиеДействие': { read: ['ПолныеПрава', 'ДобавлениеИзменениеСчетовФактур', 'ЧтениеСчетовФактурПолученных'], write: [] },
+                'Константа.ИспользоватьЭлектронныеАВР': { read: [], write: [], value: " + (eavr ? "true" : "false") + @" } },
+              breadth: { 'ДобавлениеИзменениеПоступлениеТоваровУслуг': 1, 'ДобавлениеИзменениеРеализацииТоваровУслуг': 1, 'ДобавлениеИзменениеСчетовФактур': 0, 'ЧтениеСчетовФактурПолученных': 0, 'ПолныеПрава': 9 },
+              roles: ['ПолныеПрава', 'ЧтениеСчетовФактурПолученных', 'ЧтениеЭлектронныхАВР']
+            }";
+            var write = new[] { "Документ.ПоступлениеТоваровУслуг", "Документ.РеализацияТоваровУслуг" };
+            Assert.Contains("РегистрСведений.СчетаФактурыПрекратившиеДействие", Access.DependencyObjects(write));
+            Assert.Contains("Константа.ИспользоватьЭлектронныеАВР", Access.DependencyObjects(write));
+            Assert.Empty(Access.DependencyObjects(new[] { "Документ.СчетНаОплатуПокупателю" }));
+
+            var off = Access.PlanRoles(Profiles.BpKz, Profiles.BpKz.Roles, new string[0], write, JObject.Parse(Rights(false)));
+            Assert.Contains("ЧтениеСчетовФактурПолученных", off.Extra);
+            Assert.Single(off.Extra, "ЧтениеСчетовФактурПолученных");
+            Assert.DoesNotContain("ЧтениеЭлектронныхАВР", off.Roles);
+            Assert.Empty(off.DepMissing);
+
+            var on = Access.PlanRoles(Profiles.BpKz, Profiles.BpKz.Roles, new string[0], write, JObject.Parse(Rights(true)));
+            Assert.Contains("ЧтениеЭлектронныхАВР", on.Extra);
+            Assert.DoesNotContain(on.Roles, Access.Forbidden);
+
+            // Без записи поступления и реализации зависимостей нет
+            var none = Access.PlanRoles(Profiles.BpKz, Profiles.BpKz.Roles, new string[0], new string[0], JObject.Parse(Rights(true)));
+            Assert.Empty(none.Extra);
+        }
+
+        [Fact]
+        public void NeedsWriteDeps_OldBaseWithBuySellWrite()
+        {
+            var b = new BaseConfig { WriteInOneC = new List<string> { "Документ.ПоступлениеТоваровУслуг" } };
+            Assert.True(Access.NeedsWriteDeps(b));
+            b.WriteDepsVersion = Access.WriteDepsVersion;
+            Assert.False(Access.NeedsWriteDeps(b));
+            Assert.False(Access.NeedsWriteDeps(new BaseConfig { WriteInOneC = new List<string> { "Документ.СчетНаОплатуПокупателю" } }));
+        }
+
         [Fact]
         public void Verifier_WriteTest_AvoidsObjectsWithWrite()
         {

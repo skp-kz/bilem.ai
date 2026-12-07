@@ -12,6 +12,8 @@ using Xunit;
 namespace Bilem.Agent.Core.Tests
 {
     /// <summary>#109 «Купил-продал», шаг 1: разбор накладной З-2 из Excel по подписям полей и сверка — без базы.</summary>
+    // Общее хранилище черновиков (InvoiceCreate.ClearDrafts): классы с черновиками — последовательно
+    [Collection("drafts")]
     public class BuySellTests
     {
         // ---------- маленький .xlsx в памяти: ячейки по адресам, строки — inlineStr, числа — n, формула без значения ----------

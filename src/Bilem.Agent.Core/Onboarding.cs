@@ -452,6 +452,7 @@ namespace Bilem.Agent.Core
                     var u = r2[0];
                     foreach (var m in (JArray)u["missingRoles"]) Log.Warn(Txt.F("RoleNotInConfig", (string)m));
                     b.Roles = ((JArray)u["rolesAfter"]).Select(x => (string)x).ToList();
+                    b.WriteDepsVersion = Access.WriteDepsVersion;
                     Log.Ok(Txt.F((bool)u["created"] ? "UserCreated" : ((bool)u["written"] ? "UserUpdated" : "UserUnchanged"), BilemUser, string.Join(", ", b.Roles)));
                     if (pwdProtected != null) Log.Ok(Txt.F("UserPasswordSaved", b.SecretFile));
                     if ((bool)u["bspLinked"]) Log.Ok(Txt.S("BspLinked"));
@@ -693,7 +694,7 @@ namespace Bilem.Agent.Core
                 var needService = Profiles.ServiceODataObjects.Where(x => !profile.ODataObjects.Contains(x) && !needRead.Contains(x)).ToList();
                 var r1 = client.Run(conn,
                     new ComOp { Op = "metaCatalog", Objects = profile.CatalogObjects.ToList() },
-                    new ComOp { Op = "rightsMap", Objects = needRead.Concat(needService).Concat(defaultRead).Concat(write).Distinct().ToList(), Scope = profile.CatalogObjects.ToList() },
+                    new ComOp { Op = "rightsMap", Objects = needRead.Concat(needService).Concat(defaultRead).Concat(write).Concat(Access.DependencyObjects(write)).Distinct().ToList(), Scope = profile.CatalogObjects.ToList() },
                     new ComOp { Op = "listRoles" });
                 b.Catalog = Access.FromMeta(profile, r1[0]);
                 // Чтение по умолчанию — только то, что есть в конфигурации; остальное пропускаем без строки в журнале
@@ -721,12 +722,14 @@ namespace Bilem.Agent.Core
                     return Fail(Txt.F("AccessNoRole", string.Join(", ", plan.NoRole.Select(b.Catalog.TitleOf))), Txt.S("HintAccessNoRole"));
                 }
                 foreach (var kv in plan.Why) Log.Info(Txt.F("AccessRoleFor", kv.Value, b.Catalog.TitleOf(kv.Key)));
+                foreach (var d in plan.DepMissing) Log.Warn(Txt.F("WriteDepNoRole", d));
                 var before = b.Roles ?? new List<string>();
                 var added = plan.Roles.Except(before).ToList();
                 var removed = before.Except(plan.Roles).ToList();
                 var u = client.Run(conn, new ComOp { Op = "ensureUser", User = BilemUser, FullName = BilemFullName, Roles = plan.Roles })[0];
                 b.Roles = ((JArray)u["rolesAfter"]).Select(x => (string)x).ToList();
                 b.ExtraRoles = plan.Extra.Distinct().ToList();
+                b.WriteDepsVersion = Access.WriteDepsVersion;
                 if (added.Count > 0) Log.Ok(Txt.F("AccessRolesAdded", string.Join(", ", added)));
                 if (removed.Count > 0) Log.Ok(Txt.F("AccessRolesRemoved", string.Join(", ", removed)));
                 if (added.Count + removed.Count == 0) Log.Ok(Txt.S("AccessRolesSame"));
@@ -830,7 +833,7 @@ namespace Bilem.Agent.Core
             readOk = needDefaultRead.Where(profile.ODataObjects.Contains).ToList();
             if (need.Count == 0 && needWrite.Count == 0 && needRead.Count == 0) return new List<string>();
             var r = client.Run(conn,
-                new ComOp { Op = "rightsMap", Objects = need.Concat(needRead).Concat(needWrite).Distinct().ToList(), Scope = profile.CatalogObjects.ToList() },
+                new ComOp { Op = "rightsMap", Objects = need.Concat(needRead).Concat(needWrite).Concat(Access.DependencyObjects(needWrite)).Distinct().ToList(), Scope = profile.CatalogObjects.ToList() },
                 new ComOp { Op = "listRoles" });
             var all = new HashSet<string>(((JArray)r[1]["roles"]).Select(x => (string)x["name"]));
             var plan = Access.PlanRoles(profile, have.Where(all.Contains), need.Concat(needRead), needWrite, r[0]);
@@ -839,6 +842,7 @@ namespace Bilem.Agent.Core
             readOk.AddRange(needRead.Where(x => !plan.NoRole.Contains(x)));
             foreach (var s in plan.NoRole.Where(x => !needWrite.Contains(x) && !needRead.Contains(x))) Log.Info(Txt.F("ServiceNoRole", s));
             foreach (var kv in plan.Why) Log.Info(Txt.F("AccessRoleFor", kv.Value, kv.Key));
+            foreach (var d in plan.DepMissing) Log.Warn(Txt.F("WriteDepNoRole", d));
             return plan.Extra.Distinct().ToList();
         }
 

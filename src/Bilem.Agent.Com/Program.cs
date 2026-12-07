@@ -324,6 +324,8 @@ namespace Bilem.Agent.Com
                     if (Right(c, "Добавление", mo, r) && Right(c, "Изменение", mo, r)) { write.Add(rn); candidates.Add(rn); }
                 }
                 res[fn] = new JObject { ["read"] = read, ["write"] = write, ["exchangePlans"] = new JArray(ExchangePlansOf(md, mo)) };
+                // Константа (условие зависимости записи, Access.WriteDependencies) — ещё и её значение
+                if (fn.StartsWith("Константа.", StringComparison.Ordinal)) res[fn]["value"] = ConstantTrue(c, fn);
             }
             // Запись объекта из состава плана обмена регистрирует изменение — 1С читает узлы плана (#100: контрагент в
             // «УдалитьОбменУправлениеТорговлейБухгалтерия», БП КЗ 3.0): роли с чтением этих планов, как у обычных объектов
@@ -350,7 +352,22 @@ namespace Bilem.Agent.Com
                 }
                 breadth[rn] = n;
             }
-            return new JObject { ["op"] = "rightsMap", ["objects"] = res, ["breadth"] = breadth };
+            return new JObject { ["op"] = "rightsMap", ["objects"] = res, ["breadth"] = breadth, ["roles"] = new JArray(roles.Select(r => (string)r.Name)) };
+        }
+
+        /// <summary>Булева константа включена (не булева или не прочиталась — нет).</summary>
+        private static bool ConstantTrue(dynamic c, string fullName)
+        {
+            try
+            {
+                dynamic q = c.NewObject("Query");
+                q.Text = "ВЫБРАТЬ К.Значение КАК Значение ИЗ " + fullName + " КАК К";
+                dynamic sel = q.Execute().Select();
+                if (!(bool)sel.Next()) return false;
+                object v = sel.Значение;
+                return v is bool b && b;
+            }
+            catch { return false; }
         }
 
         /// <summary>Планы обмена, в состав которых входит объект (ПланОбмена.Имя).</summary>

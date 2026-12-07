@@ -13,6 +13,7 @@
   <data name="AccessODataKept" xml:space="preserve"><value>Состав OData — как выбрано на вкладке «Доступ»: {0} объектов</value></data>
   <data name="AccessODataSet" xml:space="preserve"><value>Состав OData: {0} объектов (добавлено {1}, убрано {2})</value></data>
   <data name="AccessOtherSection" xml:space="preserve"><value>Прочее</value></data>
+  <data name="WriteDepNoRole" xml:space="preserve"><value>Для записи нужно чтение «{0}», но подходящей роли в конфигурации нет: запись может не пройти (подробности — в журнале регистрации 1С)</value></data>
   <data name="AccessRoleFor" xml:space="preserve"><value>Роль {0} — для «{1}» (самая узкая по ПравоДоступа)</value></data>
   <data name="AccessRolesAdded" xml:space="preserve"><value>Роли bilem добавлены: {0}</value></data>
   <data name="AccessRolesRemoved" xml:space="preserve"><value>Роли bilem убраны: {0}</value></data>
@@ -184,7 +185,7 @@
   <data name="DiagWriteDeniedAt" xml:space="preserve"><value>проверено {0:dd.MM.yyyy HH:mm}</value></data>
   <data name="DismFailed" xml:space="preserve"><value>Установка компонентов Windows (dism) завершилась с кодом {0}: {1}</value></data>
   <data name="Done" xml:space="preserve"><value>ГОТОВО. База «{0}» подключена: OData {1} (только с этой машины), пользователь bilem — чтение. Bilem не меняет бухгалтерский учёт: создаёт только счета на оплату, акты сверки, доверенности и новых контрагентов.</value></data>
-  <data name="DoneWithWrite" xml:space="preserve"><value>ГОТОВО. База «{0}» подключена: OData {1} (только с этой машины), пользователь bilem — чтение и создание для {2} видов документов и справочников (вкладка «Доступ»). Bilem не меняет бухгалтерский учёт: создаёт только счета на оплату, акты сверки, доверенности и новых контрагентов; проведения и удаления нет.</value></data>
+  <data name="DoneWithWrite" xml:space="preserve"><value>ГОТОВО. База «{0}» подключена: OData {1} (только с этой машины), пользователь bilem — чтение и создание для {2} видов документов и справочников (вкладка «Доступ»). Bilem не меняет бухгалтерский учёт: создаёт счета на оплату, акты сверки, доверенности и новых контрагентов, а где включена запись — товары, поступления и реализации; проведения и удаления нет.</value></data>
   <data name="FolderRights" xml:space="preserve"><value>Пулу IIS {1} выдано чтение и запись на папку базы {0} (снимается при удалении базы)</value></data>
   <data name="FolderRightsRevoked" xml:space="preserve"><value>Права пула {1} на папку базы {0} сняты</value></data>
   <data name="Hint401" xml:space="preserve"><value>Пользователь bilem не принят: запустите настройку базы ещё раз с флагом --reset-password.</value></data>
@@ -294,6 +295,8 @@
   <data name="NoSecret" xml:space="preserve"><value>Нет пароля пользователя bilem ({0}).</value></data>
   <data name="NoSuchBase" xml:space="preserve"><value>Нет подключённой базы «{0}».</value></data>
   <data name="ODataComposition" xml:space="preserve"><value>Состав OData: добавлено {0}, уже было {1}, всего в составе {2}</value></data>
+  <data name="ODataWriteErrorBody" xml:space="preserve"><value>Запись в 1С не прошла ({0}), HTTP {1}. Ответ 1С: {2}</value></data>
+  <data name="ODataNoReasonHint" xml:space="preserve"><value>Причину 1С через OData не прислала. Она — в журнале регистрации 1С: пользователь {0}, событие «Доступ. Отказ в доступе» или «Ошибка», время около {1}. Если отказ в доступе — на «Доступе» нажмите «Обновить права Bilem»</value></data>
   <data name="ODataHttpError" xml:space="preserve"><value>1С ответила HTTP {0}: {1}</value></data>
   <data name="ODataNotInConfig" xml:space="preserve"><value>  нет в конфигурации: {0}</value></data>
   <data name="PlanBspLink" xml:space="preserve"><value>Свяжу с элементом справочника «Пользователи» (БСП)</value></data>
@@ -495,7 +498,7 @@ Bilem не меняет бухгалтерский учёт: создаёт то
   <data name="UiAccessLockedTip" xml:space="preserve"><value>Персональные данные — не отдаём ИИ. В облаке можно открыть отдельным людям.</value></data>
   <data name="UiAccessMcpOnly" xml:space="preserve"><value>Для ИИ изменения уже действуют. В 1С они не применены — нажмите «Применить» ещё раз, когда будет пароль администратора 1С.</value></data>
   <data name="UiAccessMore" xml:space="preserve"><value> и ещё {0}</value></data>
-  <data name="UiAccessNote" xml:space="preserve"><value>Bilem не меняет бухгалтерский учёт: создаёт только счета на оплату, акты сверки, доверенности и новых контрагентов. Всё остальное 1С отклоняет — это проверяется при каждой настройке и проверке базы.</value></data>
+  <data name="UiAccessNote" xml:space="preserve"><value>Bilem не меняет бухгалтерский учёт: создаёт счета на оплату, акты сверки, доверенности и новых контрагентов, а где включена запись — товары, поступления и реализации. Всё без проведения: роли 1С на поступление и реализацию включают право «Проведение» (так устроена конфигурация), но агент документы не проводит — это гарантирует его код. Всё остальное 1С отклоняет — это проверяется при каждой настройке и проверке базы.</value></data>
   <data name="UiAccessNow" xml:space="preserve"><value>Чтение: {0} из {1} · запись: {2}. Галочка раздела — все объекты раздела.</value></data>
   <data name="UiAccessPending1C" xml:space="preserve"><value>Слой MCP применён, в 1С — ещё нет. «Применить» — с паролем администратора 1С.</value></data>
   <data name="UiAccessReadOff" xml:space="preserve"><value>чтение −{0} ({1})</value></data>
@@ -1148,6 +1151,7 @@ Bilem Agent нужен {1}. Перерегистрация может повли
   <data name="UiRightsUpdate" xml:space="preserve"><value>Обновить права Bilem</value></data>
   <data name="UiRightsUpdateTip" xml:space="preserve"><value>{0} Нужен вход администратора 1С (не сохраняется); после — проверка, что всё остальное 1С отклоняет.</value></data>
   <data name="UiRightsUpdateWrite" xml:space="preserve"><value>Включить создание: {0}.</value></data>
+  <data name="UiRightsUpdateDeps" xml:space="preserve"><value>Довыдать роли, без которых не записываются поступление и реализация (чтение счетов-фактур, ЭАВР).</value></data>
   <data name="UiRightsUpdateRead" xml:space="preserve"><value>Включить чтение: {0}.</value></data>
   <data name="CliRightsDone" xml:space="preserve"><value>Права Bilem для «{0}» уже актуальны: {1}.</value></data>
   <data name="ToolTbTitle" xml:space="preserve"><value>Остатки и обороты по счёту (ОСВ)</value></data>

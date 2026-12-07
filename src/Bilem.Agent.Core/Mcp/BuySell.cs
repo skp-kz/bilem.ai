@@ -246,8 +246,8 @@ namespace Bilem.Agent.Core.Mcp
             var r = od.Send("POST", $"{od.BaseUrl}/{set}?$format=json", body.ToString(Newtonsoft.Json.Formatting.None));
             if (!r.Ok)
             {
-                var why = ODataClient.ErrorText(r.Body);
-                Audit.Write(Audit.CreateFailed, slug, kind, title, null, null, extra: new JObject { ["draft_id"] = draftId, ["http"] = r.Code, ["error"] = why });
+                var why = ODataClient.WriteErrorText(r.Code, r.Body, title);
+                Audit.Write(Audit.CreateFailed, slug, kind, title, null, null, extra: new JObject { ["draft_id"] = draftId, ["http"] = r.Code, ["error"] = why, ["body"] = ODataClient.BodyForLog(r.Body) });
                 throw new AgentException(Txt.F("BsCreateFailed", title, r.Code, why, done.Count == 0 ? "—" : string.Join("; ", done.Select(d => (string)d["title"]))),
                     Txt.S("BsHintPartly"));
             }

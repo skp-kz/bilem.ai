@@ -573,9 +573,9 @@ namespace Bilem.Agent.Core.Mcp
             var title = Txt.F("InvAuditDraft", d.Id, b.Config.Slug);
             if (!r.Ok)
             {
-                var why = ODataClient.ErrorText(r.Body);
+                var why = ODataClient.WriteErrorText(r.Code, r.Body, title);
                 Audit.Write(Audit.CreateFailed, b.Config.Slug, Mail.MailService.DocInvoice, title, null, null, caller: caller,
-                    extra: new JObject { ["draft_id"] = d.Id, ["sum"] = d.Total, ["http"] = r.Code, ["error"] = why });
+                    extra: new JObject { ["draft_id"] = d.Id, ["sum"] = d.Total, ["http"] = r.Code, ["error"] = why, ["body"] = ODataClient.BodyForLog(r.Body) });
                 throw new AgentException(Txt.F("InvCreateFailed", r.Code, why), Txt.S("InvHintNewDraft"));
             }
             var doc = JObject.Parse(r.Body);
@@ -801,9 +801,9 @@ namespace Bilem.Agent.Core.Mcp
             var number = Print.InvoiceSource.PrintNumber(d.Number);
             if (!r.Ok)
             {
-                var why = ODataClient.ErrorText(r.Body);
+                var why = ODataClient.WriteErrorText(r.Code, r.Body, Txt.F("InvAuditDraft", d.Id, b.Config.Slug));
                 Audit.Write(Audit.CreateFailed, b.Config.Slug, Mail.MailService.DocInvoice, Txt.F("InvAuditDraft", d.Id, b.Config.Slug), null, null, caller: caller,
-                    extra: new JObject { ["draft_id"] = d.Id, ["ref"] = d.Ref, ["kind"] = kind, ["http"] = r.Code, ["error"] = why });
+                    extra: new JObject { ["draft_id"] = d.Id, ["ref"] = d.Ref, ["kind"] = kind, ["http"] = r.Code, ["error"] = why, ["body"] = ODataClient.BodyForLog(r.Body) });
                 throw new AgentException(Txt.F(kind == KindCancel ? "InvCancelFailed" : "InvUpdateFailed", r.Code, why), Txt.S("InvHintNewDraft"));
             }
             var doc = r.Body.Trim().Length > 0 ? JObject.Parse(r.Body) : One(od, DocSet, d.Ref, DocSelect);

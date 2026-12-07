@@ -281,7 +281,7 @@ namespace Bilem.Agent
             }
             // --apply — применить к 1С и без изменений (после обновления агента: новые служебные объекты, роли)
             var addRead = (Get(a, "read-on") ?? "").Split(',').Any(x => x.Trim() == "default");
-            if (a.ContainsKey("apply") || Access.NeedsOneC(b, n.Read, n.Write) || (addRead && Access.MissingDefaultRead(b).Count > 0))
+            if (a.ContainsKey("apply") || Access.NeedsOneC(b, n.Read, n.Write) || Access.NeedsWriteDeps(b) || (addRead && Access.MissingDefaultRead(b).Count > 0))
             {
                 if (admin == null) Log.Warn(Txt.S("UiAccessPending1C"));
                 else if (!new Onboarding().ApplyAccess(slug, admin, Password(a), n.Read, n.Write, addRead)) return 1;

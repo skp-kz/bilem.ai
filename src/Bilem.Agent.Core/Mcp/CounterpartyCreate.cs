@@ -154,9 +154,9 @@ namespace Bilem.Agent.Core.Mcp
             var title = Txt.F("CpAuditTitle", d.BuyerName, b.Config.Slug);
             if (!r.Ok)
             {
-                var why = ODataClient.ErrorText(r.Body);
+                var why = ODataClient.WriteErrorText(r.Code, r.Body, title);
                 Audit.Write(Audit.CreateFailed, b.Config.Slug, Audit.KindCounterparty, title, null, null, caller: caller,
-                    extra: new JObject { ["draft_id"] = d.Id, ["name"] = d.BuyerName, ["bin"] = bin, ["http"] = r.Code, ["error"] = why });
+                    extra: new JObject { ["draft_id"] = d.Id, ["name"] = d.BuyerName, ["bin"] = bin, ["http"] = r.Code, ["error"] = why, ["body"] = ODataClient.BodyForLog(r.Body) });
                 throw new AgentException(Txt.F("CpCreateFailed", r.Code, why), Txt.S("CpHintNewDraft"));
             }
             CounterpartySearch.Forget(od);

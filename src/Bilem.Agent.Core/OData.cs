@@ -115,6 +115,23 @@ namespace Bilem.Agent.Core
             return t.Length > 200 ? t.Substring(0, 200) : t;
         }
 
+        /// <summary>Тело ответа 1С для журнала — целиком, до 4 КБ (#109: по одной верхней строке причину не найти).</summary>
+        public static string BodyForLog(string body) =>
+            string.IsNullOrEmpty(body) ? "" : body.Length > 4096 ? body.Substring(0, 4096) : body;
+
+        /// <summary>
+        /// Ошибка записи для человека и журнала: исходный текст 1С; HTTP 500 без причины («Ошибка при выполнении обработчика - 'ПриЗаписи'»,
+        /// OData вложенную причину не отдаёт) — подсказка, где её искать. Тело ответа — в журнал агента.
+        /// </summary>
+        public static string WriteErrorText(int code, string body, string what)
+        {
+            var why = ErrorText(body);
+            Log.Warn(Txt.F("ODataWriteErrorBody", what, code, BodyForLog(body)));
+            if (code == 500 && why.IndexOf("по причине", StringComparison.OrdinalIgnoreCase) < 0)
+                why = (why.Length > 0 ? why + ". " : "") + Txt.F("ODataNoReasonHint", Onboarding.BilemUser, DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss"));
+            return why;
+        }
+
         /// <summary>Имена наборов из $metadata.</summary>
         public static List<string> EntitySets(string metadataXml) =>
             System.Text.RegularExpressions.Regex.Matches(metadataXml ?? "", "EntitySet Name=\"([^\"]+)\"")
