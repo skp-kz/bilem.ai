@@ -102,9 +102,51 @@ namespace Bilem.Agent.Core.Mcp
 
             var purchase = doc.Lines.Sum(l => l.Sum ?? 0m);
             var sale = doc.Lines.Sum(l => l.SaleSum ?? 0m);
+
+            // Черновик для create_buy_sell: запись включена, есть организация и поставщик, у каждой строки количество и сумма
+            JToken draftId = JValue.CreateNull(), expires = JValue.CreateNull();
+            var canSale = buyer != null && doc.Lines.All(l => l.SaleSum > 0 || l.SalePrice > 0);
+            var blockers = new JArray();
+            if (!Enabled(b.Config)) blockers.Add(Txt.F("BsWriteOff", b.Config.Slug));
+            if (org == null) blockers.Add(Txt.S("BsNeedOrg"));
+            if (supplier == null) blockers.Add(Txt.S("BsNeedSupplier"));
+            if (doc.Lines.Any(l => !(l.Qty > 0) || !(l.Sum > 0))) blockers.Add(Txt.S("BsNeedAmounts"));
+            if (blockers.Count == 0)
+            {
+                var plan = new JObject
+                {
+                    ["org"] = org["Ref_Key"], ["supplier"] = supplier["Ref_Key"], ["supplier_name"] = supplier["Description"],
+                    ["buyer"] = canSale ? buyer["Ref_Key"] : JValue.CreateNull(), ["buyer_name"] = canSale ? buyer["Description"] : JValue.CreateNull(),
+                    ["number"] = N(doc.Number),
+                    ["date"] = doc.Date == null ? (JToken)JValue.CreateNull() : doc.Date.Value.ToString("yyyy-MM-ddT00:00:00", CultureInfo.InvariantCulture),
+                    ["lines"] = new JArray(doc.Lines.Select(l =>
+                    {
+                        items.TryGetValue(l.N, out var m);
+                        return new JObject
+                        {
+                            ["n"] = l.N, ["name"] = l.Name, ["code"] = N(l.Code), ["unit"] = N(MatchUnit(units, l.Unit)?.Key),
+                            ["item"] = m.Item == null ? JValue.CreateNull() : m.Item["Ref_Key"],
+                            ["qty"] = l.Qty, ["sum"] = l.Sum, ["sale_sum"] = l.SaleSum ?? (l.SalePrice == null ? (decimal?)null : Z2File.R2(l.SalePrice.Value * l.Qty.Value)),
+                        };
+                    })),
+                };
+                var d = InvoiceCreate.Save(b.Config.Slug, InvoiceCreate.OwnerOf(McpCaller.Current), plan, (string)supplier["Description"], purchase, "bs-");
+                d.Kind = InvoiceCreate.KindBuySell;
+                draftId = d.Id;
+                expires = d.CreatedUtc.Add(InvoiceCreate.DraftTtl).ToLocalTime().ToString("yyyy-MM-ddTHH:mm:sszzz", CultureInfo.InvariantCulture);
+                if (!canSale) warnings.Add(Txt.S("BsOnlyReceipt"));
+            }
+
             return new JObject
             {
                 ["status"] = "plan",
+                ["draft_id"] = draftId,
+                ["expires_at"] = expires,
+                ["will_create"] = new JObject
+                {
+                    ["new_items"] = newItems.Count, ["receipt"] = blockers.Count == 0, ["sale"] = blockers.Count == 0 && canSale,
+                },
+                ["cannot_create"] = blockers,
                 ["base"] = b.Config.Slug,
                 ["file"] = new JObject { ["name"] = N(fileName), ["sheet"] = doc.Sheet },
                 ["document"] = new JObject
@@ -136,9 +178,234 @@ namespace Bilem.Agent.Core.Mcp
                 },
                 ["warnings"] = warnings,
                 ["written"] = false,
-                ["note"] = Txt.S("BsPlanNote"),
+                ["note"] = Txt.S(blockers.Count == 0 ? "BsPlanNoteReady" : "BsPlanNote"),
             };
         }
+
+        // ---------- create_buy_sell ----------
+
+        public const string CreateTool = "create_buy_sell";
+        public const string ItemFullName = "Справочник.Номенклатура", ReceiptFullName = "Документ.ПоступлениеТоваровУслуг", SaleFullName = "Документ.РеализацияТоваровУслуг";
+        private const string ReceiptSet = "Document_ПоступлениеТоваровУслуг", SaleSet = "Document_РеализацияТоваровУслуг";
+        private const string OpPurchase = "ПокупкаКомисия", OpSale = "ПродажаКомиссия"; // так в БП КЗ 3.0 (опечатка в «Комисия» — типовая)
+
+        public static bool IsTool(string name) => name == CreateTool;
+
+        /// <summary>Запись поступления и номенклатуры включена «Доступом» (реализация — отдельно, SaleEnabled).</summary>
+        public static bool Enabled(BaseConfig b) => b?.Write != null && b.Write.Contains(ReceiptFullName) && b.Write.Contains(ItemFullName);
+        public static bool SaleEnabled(BaseConfig b) => b?.Write != null && b.Write.Contains(SaleFullName);
+
+        private static bool Empty(string k) => string.IsNullOrEmpty(k) || k == InvoiceCreate.EmptyKey;
+        private static string G(string k) => $"guid'{k}'";
+
+        /// <summary>Последний документ с непустыми «Товарами» (у последних бывают только услуги) — образец счетов учёта и склада.</summary>
+        private static JObject Last(ODataClient od, string set, string filter)
+        {
+            var q = new Dictionary<string, string> { ["$filter"] = filter + " and DeletionMark eq false", ["$orderby"] = "Date desc", ["$top"] = "20" };
+            return od.Rows(set, q).OfType<JObject>().FirstOrDefault(x => ((JArray)x["Товары"])?.Count > 0);
+        }
+
+        private static JObject One(ODataClient od, string set, string key) =>
+            Empty(key) ? null : od.Rows(set, new Dictionary<string, string> { ["$filter"] = $"Ref_Key eq {G(key)}", ["$top"] = "1" }).OfType<JObject>().FirstOrDefault();
+
+        /// <summary>Договор организации с контрагентом нужного вида: основной, единственный или из образца; нет — пусто (бухгалтер выберет при проведении).</summary>
+        private static string Contract(ODataClient od, string cp, string org, string kind, string fromTemplate)
+        {
+            var rows = od.Rows("Catalog_ДоговорыКонтрагентов", new Dictionary<string, string>
+            {
+                ["$select"] = "Ref_Key,ВидДоговора", ["$filter"] = $"Owner_Key eq {G(cp)} and Организация_Key eq {G(org)} and IsFolder eq false and DeletionMark eq false",
+            }).OfType<JObject>().Where(c => (string)c["ВидДоговора"] == kind).Select(c => (string)c["Ref_Key"]).ToList();
+            var main = (string)One(od, CounterpartyCreate.Set, cp)?["ОсновнойДоговорКонтрагента_Key"];
+            if (rows.Contains(main)) return main;
+            if (rows.Contains(fromTemplate)) return fromTemplate;
+            return rows.Count == 1 ? rows[0] : null;
+        }
+
+        private static void Copy(JObject from, JObject to, params string[] fields)
+        {
+            if (from == null) return;
+            foreach (var f in fields) if (from[f] != null && from[f].Type != JTokenType.Null) to[f] = from[f];
+        }
+
+        /// <summary>Субконто строки образца — только стандартных типов (недоступные OData не принимает); номенклатура — товар строки.</summary>
+        private static void CopySubconto(JObject from, JObject to, string itemKey)
+        {
+            if (from == null) return;
+            foreach (var p in from.Properties().Where(p => p.Name.StartsWith("Субконто", StringComparison.Ordinal) && p.Name.EndsWith("_Type", StringComparison.Ordinal)))
+            {
+                var name = p.Name.Substring(0, p.Name.Length - 5);
+                var type = (string)p.Value ?? "";
+                if (!type.StartsWith("StandardODATA.", StringComparison.Ordinal) || type == "StandardODATA.Undefined") continue;
+                to[p.Name] = type;
+                to[name] = type == "StandardODATA.Catalog_Номенклатура" ? itemKey : from[name];
+            }
+        }
+
+        private static JObject Post(ODataClient od, string set, JObject body, string slug, string kind, string title, string draftId, List<JObject> done)
+        {
+            var r = od.Send("POST", $"{od.BaseUrl}/{set}?$format=json", body.ToString(Newtonsoft.Json.Formatting.None));
+            if (!r.Ok)
+            {
+                var why = ODataClient.ErrorText(r.Body);
+                Audit.Write(Audit.CreateFailed, slug, kind, title, null, null, extra: new JObject { ["draft_id"] = draftId, ["http"] = r.Code, ["error"] = why });
+                throw new AgentException(Txt.F("BsCreateFailed", title, r.Code, why, done.Count == 0 ? "—" : string.Join("; ", done.Select(d => (string)d["title"]))),
+                    Txt.S("BsHintPartly"));
+            }
+            var doc = JObject.Parse(r.Body);
+            // Bilem не проводит: POST без ?post=true записывает документ не проведённым — проверяем по ответу 1С
+            if ((bool?)doc["Posted"] == true) throw new AgentException(Txt.F("BsPostedUnexpected", title));
+            Audit.Write(Audit.Create, slug, kind, title, null, null,
+                extra: new JObject { ["draft_id"] = draftId, ["ref"] = doc["Ref_Key"], ["number"] = doc["Number"] ?? doc["Code"], ["posted"] = false });
+            return doc;
+        }
+
+        public static JObject Create(IReadOnlyList<BaseRuntime> all, JObject a)
+        {
+            var caller = McpCaller.Current;
+            var d = InvoiceCreate.Take((string)a["draft_id"], InvoiceCreate.OwnerOf(caller), InvoiceCreate.KindBuySell);
+            var b = all.FirstOrDefault(x => string.Equals(x.Config.Slug, d.Slug, StringComparison.OrdinalIgnoreCase))
+                ?? throw new AgentException(Txt.F("NoSuchBase", d.Slug));
+            if (!Enabled(b.Config)) throw new AgentException(Txt.F("BsWriteOff", b.Config.Slug));
+            var od = b.OData;
+            od.Check(ReceiptSet);
+            var p = d.Body;
+            string org = (string)p["org"], supplier = (string)p["supplier"], buyer = (string)p["buyer"];
+            var slug = b.Config.Slug;
+            var warnings = new JArray();
+            var done = new List<JObject>();
+
+            // Образцы (допущение 7): последнее поступление этой организации от этого поставщика, иначе — любое этой организации
+            var rTpl = Last(od, ReceiptSet, $"Организация_Key eq {G(org)} and Контрагент_Key eq {G(supplier)} and ВидОперации eq '{OpPurchase}'")
+                ?? Last(od, ReceiptSet, $"Организация_Key eq {G(org)} and ВидОперации eq '{OpPurchase}'");
+            var rLine = ((JArray)rTpl?["Товары"])?.OfType<JObject>().FirstOrDefault();
+            if (rTpl == null || rLine == null) throw new AgentException(Txt.S("BsNoReceiptTemplate"));
+            var tplItem = One(od, ItemSet, (string)rLine["Номенклатура_Key"]);
+
+            var rate = od.Rows("Catalog_СтавкиНДС", new Dictionary<string, string> { ["$select"] = "Ref_Key,Ставка,DeletionMark" })
+                .OfType<JObject>().FirstOrDefault(r => (decimal?)r["Ставка"] == Z2File.VatRate && (bool?)r["DeletionMark"] != true);
+            if (rate == null) throw new AgentException(Txt.F("BsNoVatRate", Z2File.VatRate));
+            var rateKey = (string)rate["Ref_Key"];
+            var comment = Txt.F("BsComment", d.Id);
+
+            // 1. Новая номенклатура: вид, группа и папка — как у товара из образца; номер поставщика — в Артикул
+            var lines = ((JArray)p["lines"]).OfType<JObject>().ToList();
+            var created = new JArray();
+            foreach (var l in lines.Where(l => Empty((string)l["item"])))
+            {
+                var name = ((string)l["name"]).Trim();
+                var unit = (string)l["unit"];
+                if (Empty(unit)) { unit = (string)tplItem?["БазоваяЕдиницаИзмерения_Key"]; warnings.Add(Txt.F("BsUnitFromTemplate", l["n"], name)); }
+                var body = new JObject
+                {
+                    ["Description"] = name.Length > 100 ? name.Substring(0, 100) : name, ["НаименованиеПолное"] = name,
+                    ["Артикул"] = ((string)l["code"] ?? "").Trim(), ["БазоваяЕдиницаИзмерения_Key"] = unit ?? InvoiceCreate.EmptyKey,
+                    ["СтавкаНДС_Key"] = rateKey, ["Услуга"] = false, ["Комментарий"] = comment,
+                };
+                Copy(tplItem, body, "Parent_Key", "ВидНоменклатуры_Key", "НоменклатурнаяГруппа_Key");
+                var title = Txt.F("BsItemTitle", name, slug);
+                var item = Post(od, ItemSet, body, slug, "item", title, d.Id, done);
+                l["item"] = item["Ref_Key"];
+                if (Empty(l.Value<string>("unit"))) l["unit"] = unit;
+                done.Add(new JObject { ["title"] = title });
+                created.Add(new JObject { ["id"] = item["Ref_Key"], ["name"] = item["Description"], ["code"] = item["Code"], ["article"] = item["Артикул"] });
+            }
+            // Единица у найденного товара — из файла, иначе базовая единица карточки
+            foreach (var l in lines.Where(l => Empty((string)l["unit"])))
+                l["unit"] = (string)One(od, ItemSet, (string)l["item"])?["БазоваяЕдиницаИзмерения_Key"] ?? InvoiceCreate.EmptyKey;
+
+            JObject Row(JObject l, int i, decimal sum) => new JObject
+            {
+                ["LineNumber"] = (i + 1).ToString(CultureInfo.InvariantCulture), ["Номенклатура_Key"] = l["item"], ["ЕдиницаИзмерения_Key"] = l["unit"],
+                ["Коэффициент"] = 1, ["Количество"] = (decimal)l["qty"], ["Цена"] = Z2File.R2(sum / (decimal)l["qty"]), ["Сумма"] = sum,
+                ["СтавкаНДС_Key"] = rateKey, ["СуммаНДС"] = Z2File.R2(sum * Z2File.VatRate / (100 + Z2File.VatRate)),
+            };
+
+            // 2. Поступление — записано, не проведено
+            var rContract = Contract(od, supplier, org, "СПоставщиком", (string)rTpl["Контрагент_Key"] == supplier ? (string)rTpl["ДоговорКонтрагента_Key"] : null);
+            if (rContract == null) warnings.Add(Txt.S("BsNoSupplierContract"));
+            var receipt = new JObject
+            {
+                ["Date"] = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture),
+                ["ВидОперации"] = OpPurchase, ["Организация_Key"] = org, ["Контрагент_Key"] = supplier, ["ДоговорКонтрагента_Key"] = rContract ?? InvoiceCreate.EmptyKey,
+                ["НомерВходящегоДокумента"] = (string)p["number"] ?? "", ["КурсВзаиморасчетов"] = 1, ["КратностьВзаиморасчетов"] = "1",
+                ["СуммаВключаетНДС"] = true, ["НДСВключенВСтоимость"] = false, ["Комментарий"] = comment,
+            };
+            if (p["date"] != null && p["date"].Type != JTokenType.Null) receipt["ДатаВходящегоДокумента"] = p["date"];
+            Copy(rTpl, receipt, "ВалютаДокумента_Key", "ВидУчетаНУ_Key", "Склад_Key", "ТипЦен_Key", "СчетУчетаРасчетовПоАвансам_Key",
+                "СчетУчетаРасчетовСКонтрагентом_Key", "УчитыватьНДС", "УчитыватьКПН", "СтруктурноеПодразделение_Key");
+            var rRows = new JArray();
+            for (var i = 0; i < lines.Count; i++)
+            {
+                var row = Row(lines[i], i, (decimal)lines[i]["sum"]);
+                Copy(rLine, row, "СчетУчетаБУ_Key", "СчетУчетаНДС_Key", "НДСВидОборота", "НДСВидПоступления_Key", "СчетУчетаНУ_Key");
+                rRows.Add(row);
+            }
+            receipt["Товары"] = rRows;
+            receipt["СуммаДокумента"] = lines.Sum(l => (decimal)l["sum"]);
+            var rTitle = Txt.F("BsReceiptTitle", (string)p["number"] ?? "—", (string)p["supplier_name"], slug);
+            var rDoc = Post(od, ReceiptSet, receipt, slug, "receipt", rTitle, d.Id, done);
+            done.Add(new JObject { ["title"] = rTitle });
+            var warehouse = (string)rDoc["Склад_Key"];
+
+            // 3. Реализация — отдельным документом с теми же строками (без «на основании»), записана, не проведена
+            JObject sDoc = null;
+            if (Empty(buyer)) warnings.Add(Txt.S("BsSaleSkippedBuyer"));
+            else if (!SaleEnabled(b.Config)) warnings.Add(Txt.F("BsSaleSkippedWrite", slug));
+            else
+            {
+                var sTpl = Last(od, SaleSet, $"Организация_Key eq {G(org)} and Контрагент_Key eq {G(buyer)} and ВидОперации eq '{OpSale}'")
+                    ?? Last(od, SaleSet, $"Организация_Key eq {G(org)} and ВидОперации eq '{OpSale}'");
+                var sLine = ((JArray)sTpl?["Товары"])?.OfType<JObject>().FirstOrDefault();
+                if (sTpl == null || sLine == null) warnings.Add(Txt.S("BsNoSaleTemplate"));
+                else
+                {
+                    var sContract = Contract(od, buyer, org, "СПокупателем", (string)sTpl["Контрагент_Key"] == buyer ? (string)sTpl["ДоговорКонтрагента_Key"] : null);
+                    if (sContract == null) warnings.Add(Txt.S("BsNoBuyerContract"));
+                    var sale = new JObject
+                    {
+                        ["Date"] = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture),
+                        ["ВидОперации"] = OpSale, ["Организация_Key"] = org, ["Контрагент_Key"] = buyer, ["Грузополучатель_Key"] = buyer,
+                        ["ДоговорКонтрагента_Key"] = sContract ?? InvoiceCreate.EmptyKey, ["Склад_Key"] = warehouse,
+                        ["КурсВзаиморасчетов"] = 1, ["КратностьВзаиморасчетов"] = "1", ["СуммаВключаетНДС"] = true, ["УчитыватьАкциз"] = false, ["СуммаВключаетАкциз"] = false,
+                        ["Комментарий"] = Txt.F("BsSaleComment", d.Id, (string)rDoc["Number"]),
+                    };
+                    Copy(sTpl, sale, "ВалютаДокумента_Key", "ВидУчетаНУ_Key", "БанковскийСчетОрганизации_Key", "ТипЦен_Key", "СчетУчетаРасчетовПоАвансам_Key",
+                        "СчетУчетаРасчетовСКонтрагентом_Key", "УчитыватьНДС", "УчитыватьКПН", "СтруктурноеПодразделение_Key");
+                    var sRows = new JArray();
+                    for (var i = 0; i < lines.Count; i++)
+                    {
+                        var row = Row(lines[i], i, (decimal)lines[i]["sale_sum"]);
+                        Copy(sLine, row, "НДСВидОперацииРеализации_Key", "СчетУчетаНДСПоРеализации_Key", "АкцизВидОперацииРеализации_Key", "СчетУчетаАкцизаПоРеализации_Key",
+                            "СчетУчетаБУ_Key", "СчетУчетаНУ_Key", "СчетДоходовБУ_Key", "СчетДоходовНУ_Key", "СчетСписанияСебестоимостиБУ_Key", "СчетСписанияСебестоимостиНУ_Key");
+                        CopySubconto(sLine, row, (string)lines[i]["item"]);
+                        row["СуммаАкциза"] = 0;
+                        row["КлючСвязи"] = i + 1;
+                        sRows.Add(row);
+                    }
+                    sale["Товары"] = sRows;
+                    sale["СуммаДокумента"] = lines.Sum(l => (decimal)l["sale_sum"]);
+                    var sTitle = Txt.F("BsSaleTitle", (string)p["buyer_name"], slug);
+                    sDoc = Post(od, SaleSet, sale, slug, "sale", sTitle, d.Id, done);
+                }
+            }
+
+            JObject DocJson(JObject x) => new JObject
+            {
+                ["id"] = x["Ref_Key"], ["number"] = x["Number"], ["date"] = ((DateTime)x["Date"]).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                ["sum"] = x["СуммаДокумента"], ["posted"] = false,
+            };
+            return new JObject
+            {
+                ["base"] = slug,
+                ["new_items"] = created,
+                ["receipt"] = DocJson(rDoc).Also(o => { o["supplier"] = p["supplier_name"]; o["incoming_number"] = p["number"]; }),
+                ["sale"] = sDoc == null ? (JToken)JValue.CreateNull() : DocJson(sDoc).Also(o => o["buyer"] = p["buyer_name"]),
+                ["warnings"] = warnings,
+                ["note"] = Txt.S("BsCreatedNote"),
+            };
+        }
+
+        private static JObject Also(this JObject o, Action<JObject> a) { a(o); return o; }
 
         /// <summary>Файл из чата: base64 (можно с префиксом data:…;base64,). Пустой, битый или больше 2,5 МБ — ошибка.</summary>
         internal static byte[] Decode(string b64, string fileName)

@@ -32,7 +32,7 @@ namespace Bilem.Agent.Core.Mcp
         public static bool IsTool(string name) => name == DraftTool || name == CreateTool || name == UpdateTool || name == CancelTool;
 
         private static string ToolOf(string kind) => kind == KindUpdate ? UpdateTool : kind == KindCancel ? CancelTool
-            : kind == KindCounterparty ? CounterpartyCreate.CreateTool : CreateTool;
+            : kind == KindCounterparty ? CounterpartyCreate.CreateTool : kind == KindBuySell ? BuySell.CreateTool : CreateTool;
 
         /// <summary>Запись счёта включена «Доступом» (слой MCP) — иначе инструментов нет в списке.</summary>
         public static bool Enabled(BaseConfig b) => b?.Write != null && b.Write.Contains(DocFullName);
@@ -52,7 +52,7 @@ namespace Bilem.Agent.Core.Mcp
             public string Kind = KindCreate, Ref, Version, Number;
         }
 
-        internal const string KindCreate = "create", KindUpdate = "update", KindCancel = "cancel", KindCounterparty = "counterparty";
+        internal const string KindCreate = "create", KindUpdate = "update", KindCancel = "cancel", KindCounterparty = "counterparty", KindBuySell = "buy_sell";
 
         private static readonly Dictionary<string, Draft> Drafts = new Dictionary<string, Draft>();
         internal static Func<DateTime> UtcNow = () => DateTime.UtcNow;

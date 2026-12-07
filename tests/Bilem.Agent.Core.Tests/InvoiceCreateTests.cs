@@ -238,7 +238,7 @@ namespace Bilem.Agent.Core.Tests
                 foreach (Match m in Regex.Matches(File.ReadAllText(f), "Send\\(\"(POST|PATCH|PUT|DELETE|MERGE)\""))
                     writes.Add(name + ":" + m.Groups[1].Value);
             }
-            Assert.Equal(new[] { "CounterpartyCreate.cs:POST", "InvoiceCreate.cs:PATCH", "InvoiceCreate.cs:POST" }, writes.OrderBy(x => x, StringComparer.Ordinal));
+            Assert.Equal(new[] { "BuySell.cs:POST", "CounterpartyCreate.cs:POST", "InvoiceCreate.cs:PATCH", "InvoiceCreate.cs:POST" }, writes.OrderBy(x => x, StringComparer.Ordinal));
         }
     }
 }

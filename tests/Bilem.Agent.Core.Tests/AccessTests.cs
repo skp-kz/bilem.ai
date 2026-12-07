@@ -72,15 +72,17 @@ namespace Bilem.Agent.Core.Tests
         [Fact]
         public void Write_OnlyWhitelist()
         {
-            Assert.Equal(new[] { "Документ.АктСверкиВзаиморасчетов", "Документ.Доверенность", "Документ.СчетНаОплатуПокупателю",
-                "Справочник.БанковскиеСчета", "Справочник.ДоговорыКонтрагентов", "Справочник.Контрагенты" },
+            Assert.Equal(new[] { "Документ.АктСверкиВзаиморасчетов", "Документ.Доверенность", "Документ.ПоступлениеТоваровУслуг", "Документ.РеализацияТоваровУслуг", "Документ.СчетНаОплатуПокупателю",
+                "Справочник.БанковскиеСчета", "Справочник.ДоговорыКонтрагентов", "Справочник.Контрагенты", "Справочник.Номенклатура" },
                 Access.WriteWhitelist.OrderBy(x => x, StringComparer.Ordinal));
             var cat = Access.Fallback(Profiles.BpKz);
             Assert.All(cat.Items, i => Assert.Equal(!i.Locked && Access.WriteWhitelist.Contains(i.FullName), i.CanWrite));
             var all = cat.Items.Select(i => i.FullName).ToList();
             var (_, w) = Access.Normalize(cat, all, all);
             Assert.True(w.SetEquals(Access.WriteWhitelist.Where(all.Contains)));
-            Assert.DoesNotContain("Документ.РеализацияТоваровУслуг", w);
+            Assert.DoesNotContain("Документ.ПоступлениеДенежныхСредств", w);
+            Assert.DoesNotContain("Документ.РеализацияТоваровУслуг", Access.DefaultWrite);
+            Assert.DoesNotContain("Документ.ПоступлениеТоваровУслуг", Access.DefaultWrite);
             Assert.DoesNotContain("Документ.ПлатежноеПоручениеИсходящее", w);
         }
 

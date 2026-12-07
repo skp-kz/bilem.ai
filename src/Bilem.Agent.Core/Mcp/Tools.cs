@@ -388,6 +388,16 @@ namespace Bilem.Agent.Core.Mcp
                     }, "file"),
                     Handler = a => BuySell.MakeDraft(bases(), a),
                 },
+                new McpTool
+                {
+                    Name = BuySell.CreateTool, Title = Txt.S("ToolCreateBsTitle"), Description = Txt.S("ToolCreateBsDesc"),
+                    InputSchema = Schema(new JObject
+                    {
+                        ["draft_id"] = new JObject { ["type"] = "string", ["description"] = Txt.S("ToolCreateBsParamDraft") },
+                        ["base"] = baseProp,
+                    }, "draft_id"),
+                    Handler = a => BuySell.Create(bases(), a),
+                },
             };
         }
 

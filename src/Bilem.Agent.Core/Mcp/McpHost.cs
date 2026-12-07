@@ -39,7 +39,8 @@ namespace Bilem.Agent.Core.Mcp
             // Счёт по черновику — только если в какой-то базе «Доступ» включил запись счёта (#99)
             proto.Visible = t => (t.Name != "send_document" || _smtpOn)
                 && (!InvoiceCreate.IsTool(t.Name) || Current().Any(b => InvoiceCreate.Enabled(b.Config)))
-                && (!CounterpartyCreate.IsTool(t.Name) || Current().Any(b => CounterpartyCreate.Enabled(b.Config)));
+                && (!CounterpartyCreate.IsTool(t.Name) || Current().Any(b => CounterpartyCreate.Enabled(b.Config)))
+                && (!BuySell.IsTool(t.Name) || Current().Any(b => BuySell.Enabled(b.Config)));
             _proto = proto;
             if (withHttp)
             {
